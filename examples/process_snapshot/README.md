@@ -5,8 +5,8 @@ checking whether a PID exists, and waiting for a process to exit.
 
 ## Files
 
-- monitor.py: immutable process snapshot plus PID existence and wait helpers.
-- test_monitor.py: unit tests using mocks and an injected monotonic clock.
+- `monitor.py`: immutable process snapshot plus PID existence and wait helpers.
+- `test_monitor.py`: unit tests using mocks and an injected monotonic clock.
 
 ## Requirements
 
@@ -18,6 +18,10 @@ checking whether a PID exists, and waiting for a process to exit.
 From this directory:
 
     python -m unittest -v
+
+The suite covers current-process snapshots, PID validation, permission and
+missing-process behavior, deterministic polling, timeout boundaries, and
+rejection of non-finite or non-numeric timing values.
 
 ## Example
 
@@ -38,12 +42,14 @@ From this directory:
   Reading another process's command line, memory, or owner requires
   platform-specific APIs and permissions; this example does not invent those
   values.
-- PID existence is checked with os.kill(pid, 0), which sends no signal.
+- PID existence is checked with `os.kill(pid, 0)`, which sends no signal.
   PermissionError is treated as evidence that the process exists.
 - PID values must be positive integers. This avoids POSIX process-group
   semantics for zero and negative values.
-- Waiting uses time.monotonic() so wall-clock adjustments do not affect
+- Waiting uses `time.monotonic()` so wall-clock adjustments do not affect
   timeout measurement.
+- Timeout and poll interval must be finite numeric values. The timeout may be
+  zero; the poll interval must be strictly positive.
 - The process checker, clock, and sleep function can be injected for tests.
 - A successful existence check is only a momentary observation. The process
   may exit immediately afterward (the usual time-of-check/time-of-use race).

@@ -5,6 +5,7 @@ usage: those details are platform-specific and often restricted.
 """
 from __future__ import annotations
 
+import math
 import os
 import platform
 import sys
@@ -33,7 +34,9 @@ class ProcessSnapshot:
 def capture_process(pid: int | None = None) -> ProcessSnapshot:
     """Capture metadata for this process only."""
     current_pid = os.getpid()
-    if pid is not None and pid != current_pid:
+    if pid is not None and (
+        isinstance(pid, bool) or not isinstance(pid, int) or pid != current_pid
+    ):
         raise ValueError("metadata is available only for the current process")
 
     return ProcessSnapshot(
@@ -66,6 +69,20 @@ def is_process_running(pid: int) -> bool:
     return True
 
 
+def _validate_duration(value: float, name: str, *, allow_zero: bool) -> None:
+    """Reject booleans, non-numbers, infinities, NaN, and invalid signs."""
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+    ):
+        raise ValueError(f"{name} must be a finite number")
+
+    if value < 0 or (not allow_zero and value == 0):
+        qualifier = "non-negative" if allow_zero else "positive"
+        raise ValueError(f"{name} must be {qualifier}")
+
+
 def wait_for_exit(
     pid: int,
     timeout: float,
@@ -75,17 +92,16 @@ def wait_for_exit(
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
 ) -> bool:
-    """Wait for exit; return False if the timeout expires.
+    """Wait for exit; return False if the finite timeout expires.
 
     Clock, sleep, and the process checker are injectable for deterministic
-    tests. No signal other than the existence probe is sent.
+    tests. No signal other than the existence probe is sent. A zero timeout
+    performs one process check before returning False for a running process.
     """
-    if timeout < 0:
-        raise ValueError("timeout must be non-negative")
-    if poll_interval <= 0:
-        raise ValueError("poll_interval must be positive")
     if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
         raise ValueError("pid must be a positive integer")
+    _validate_duration(timeout, "timeout", allow_zero=True)
+    _validate_duration(poll_interval, "poll_interval", allow_zero=False)
 
     deadline = clock() + timeout
     while is_running(pid):

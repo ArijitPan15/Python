@@ -26,9 +26,11 @@ class ProcessSnapshotTests(unittest.TestCase):
         self.assertTrue(snapshot.working_directory)
         self.assertIn("python_version", snapshot.to_dict())
 
-    def test_snapshot_rejects_different_pid(self):
+    def test_snapshot_rejects_different_or_boolean_pid(self):
         with self.assertRaises(ValueError):
             capture_process(os.getpid() + 1)
+        with self.assertRaises(ValueError):
+            capture_process(True)
 
     def test_running_process(self):
         with patch("monitor.os.kill") as kill:
@@ -71,11 +73,27 @@ class ProcessSnapshotTests(unittest.TestCase):
         self.assertFalse(result)
         self.assertEqual(clock.value, 0.5)
 
-    def test_wait_validates_timing_arguments(self):
+    def test_wait_validates_negative_and_zero_interval(self):
         with self.assertRaises(ValueError):
             wait_for_exit(123, -1)
         with self.assertRaises(ValueError):
             wait_for_exit(123, 1, 0)
+
+    def test_wait_rejects_nonfinite_and_non_numeric_durations(self):
+        invalid = (float("nan"), float("inf"), float("-inf"), True, "1")
+        for value in invalid:
+            with self.subTest(timeout=value), self.assertRaises(ValueError):
+                wait_for_exit(123, value, 0.1)
+            with self.subTest(poll_interval=value), self.assertRaises(ValueError):
+                wait_for_exit(123, 1, value)
+
+    def test_zero_timeout_checks_running_process_once(self):
+        checks = []
+        result = wait_for_exit(
+            123, 0, is_running=lambda _pid: checks.append(1) or True
+        )
+        self.assertFalse(result)
+        self.assertEqual(len(checks), 1)
 
 
 if __name__ == "__main__":
